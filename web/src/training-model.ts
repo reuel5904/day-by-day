@@ -373,6 +373,11 @@ type RepeatWeek = Pick<Repeat, 'program' | 'week'>;
 // would leave the calendar as it is.
 const alreadyStarts = (map: Record<string, Event[]>, { program, week }: RepeatWeek, date: string) =>
   calendar(map).some((d) => d.date === date && d.program === program && d.week === week);
+// Whether a chosen repeat's week would start on that date without it.
+function startsAnyway(map: Record<string, Event[]>, repeat: Repeat) {
+  const { [repeatKey(repeat.start)]: _removed, ...without } = map;
+  return alreadyStarts(without, repeat, repeat.start);
+}
 // The first date from `from` on that a week can run again: on its weekday, so roadmap notes such
 // as "Saturday is your 4-mile run" stay true, after everything logged, and not where it already
 // starts.
@@ -436,35 +441,51 @@ function plannedNotice(
   const starts = runs.filter((d, i) => d.code !== runs[i - 1]?.code).map((d) => dateLabel(d.date));
   const outcome = (r: Repeat) => {
     if (r.start === repeat.start) return '. This replaces it.';
-    const { [repeatKey(r.start)]: _removed, ...without } = preview;
-    return alreadyStarts(without, r, r.start)
-      ? ', and would start then anyway.'
-      : ', and that stays.';
+    return startsAnyway(preview, r) ? ', and would start then anyway.' : ', and that stays.';
   };
   return [
     ...planned.map((r) => `${r.week} already repeats from ${dateLabel(r.start)}${outcome(r)}`),
     `${repeat.week} would run from ${starts.slice(0, -1).join(', ')} and ${starts.at(-1)}.`,
   ].join(' ');
 }
-// Choosing a repeat also clears moves and set counts on the dates it takes over, since those
-// dates now hold different workouts. From the program's next repeat on they hold the same ones.
-export function repeatChanges(map: Record<string, Event[]>, repeat: Repeat) {
-  const until = repeatsIn(map).find(
-    (r) => r.program === repeat.program && r.start > repeat.start,
-  )?.start;
-  const cleared = Object.keys(map).filter((entity) => {
-    const date = entity.match(/^(?:schedule|config):(\d{4}-\d{2}-\d{2})/)?.[1];
-    return (
-      date &&
-      date >= repeat.start &&
-      (!until || date < until) &&
-      map[entity].some((v) => v.data !== null)
-    );
-  });
-  return [
-    { entity: repeatKey(repeat.start), data: repeat },
-    ...cleared.map((entity) => ({ entity, data: null })),
-  ];
+const nextRepeat = (map: Record<string, Event[]>, { program, start }: Repeat) =>
+  repeatsIn(map).find((r) => r.program === program && r.start > start);
+// Choosing or undoing a repeat also clears moves and set counts on the dates it changes, since
+// those dates now hold different workouts. From the program's next repeat on they hold the same
+// ones, as they do in the next program.
+function clearedBy(map: Record<string, Event[]>, repeat: Repeat) {
+  const programs = programsIn(map);
+  const until =
+    nextRepeat(map, repeat)?.start ??
+    programs[programs.findIndex((p) => p.id === repeat.program) + 1]?.start;
+  return Object.keys(map)
+    .filter((entity) => {
+      const date = entity.match(/^(?:schedule|config):(\d{4}-\d{2}-\d{2})/)?.[1];
+      return (
+        date &&
+        date >= repeat.start &&
+        (!until || date < until) &&
+        map[entity].some((v) => v.data !== null)
+      );
+    })
+    .map((entity) => ({ entity, data: null }));
+}
+export const repeatChanges = (map: Record<string, Event[]>, repeat: Repeat) => [
+  { entity: repeatKey(repeat.start), data: repeat },
+  ...clearedBy(map, repeat),
+];
+export const undoRepeatChanges = (map: Record<string, Event[]>, repeat: Repeat) => [
+  { entity: repeatKey(repeat.start), data: null },
+  ...(startsAnyway(map, repeat) ? [] : clearedBy(map, repeat)),
+];
+// What undoing a repeat did, worked out from the history before it.
+export function undoRepeatNotice(map: Record<string, Event[]>, repeat: Repeat) {
+  if (startsAnyway(map, repeat))
+    return `Repeat undone. ${repeat.week} still starts ${dateLabel(repeat.start)}.`;
+  const next = nextRepeat(map, repeat);
+  return next
+    ? `Repeat undone. ${next.week} still repeats from ${dateLabel(next.start)}.`
+    : 'Repeat undone. The weeks after it moved back into place.';
 }
 // The repeated week starting on a date, if it can still be undone.
 export const canUndoRepeat = (map: Record<string, Event[]>, start: string) =>
