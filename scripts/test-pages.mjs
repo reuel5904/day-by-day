@@ -1234,12 +1234,13 @@ test('Undoing a repeat keeps moves and set counts before it and from the next pl
     repeatEvent('2026-11-23'),
     repeatEvent('2026-11-30'),
     moved('2026-11-20', '2026-11-28'),
+    counted('2026-11-20', 2),
     counted('2026-11-27', 2),
     counted('2026-11-30', 2),
     moved('2026-12-10', '2026-12-11'),
   ];
   const map = afterUndo(events, '2026-11-23');
-  assert.deepEqual(dueAndSets(map, '2026-11-20'), ['F1', '2026-11-28', 4]);
+  assert.deepEqual(dueAndSets(map, '2026-11-20'), ['F1', '2026-11-28', 2]);
   assert.deepEqual(dueAndSets(map, '2026-11-27'), ['F2', '2026-11-27', 4]);
   assert.deepEqual(dueAndSets(map, '2026-11-30'), ['F1', '2026-11-30', 2]);
   assert.equal(latest(map, 'schedule:2026-12-10').due, '2026-12-11');
@@ -1258,7 +1259,11 @@ test('Undoing a repeat that changes no workout clears nothing', () => {
 });
 test('Choosing or undoing a repeat clears nothing in the next program', () => {
   const w1 = { program: '2026-10-13', week: 'W1', start: '2026-11-09' };
-  const events = [counted('2026-11-11', 2), counted('2026-11-16', 2)];
+  const events = [
+    counted('2026-11-11', 2),
+    counted('2026-11-16', 2),
+    moved('2026-11-18', '2026-11-19'),
+  ];
   const chosen = heads([event('w1', 'repeat:2026-11-09', w1), ...events]);
   for (const changes of [repeatChanges(heads(events), w1), undoRepeatChanges(chosen, w1)])
     assert.deepEqual(
