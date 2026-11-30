@@ -76,7 +76,6 @@ import {
   programsIn,
   prescriptionLine,
   repeatChanges,
-  repeatKey,
   type Repeat,
   resultEntries,
   Section,
@@ -84,6 +83,8 @@ import {
   startClock,
   streaks,
   topOf,
+  undoRepeatChanges,
+  undoRepeatNotice,
   untickChanges,
   validateEvents,
   workoutDuration,
@@ -1868,10 +1869,10 @@ export default function TrainingApp({ user }: { user: User }) {
                                 <button
                                   className="text-link"
                                   onClick={() => {
-                                    write(repeatKey(list[0].date), null);
-                                    notify(
-                                      'Repeat undone. The weeks after it moved back into place.',
-                                    );
+                                    const { week, date: start } = list[0];
+                                    const undone = { program: p.id, week, start };
+                                    writeMany(undoRepeatChanges(map, undone));
+                                    notify(undoRepeatNotice(map, undone));
                                   }}
                                 >
                                   Undo this repeat

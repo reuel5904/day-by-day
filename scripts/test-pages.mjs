@@ -19,6 +19,9 @@ const {
   previewRepeat,
   repeatChanges,
   repeatKey,
+  setCount,
+  undoRepeatChanges,
+  undoRepeatNotice,
   validEventData,
   heads,
   latest,
@@ -1197,6 +1200,102 @@ test('A repeat before one already planned clears no moves or set counts from tha
   assert.deepEqual(cleared('F1', '2026-11-23'), ['config:2026-11-27:b1e0']);
   assert.deepEqual(cleared('F2', '2026-11-30'), ['config:2026-11-30:b1e0', 'schedule:2026-12-10']);
   assert.deepEqual(cleared('F1', '2026-12-07'), ['schedule:2026-12-10']);
+});
+const moved = (date, due) =>
+  event(`move-${date}`, `schedule:${date}`, { due, originalDate: date, lateMove: false });
+const counted = (date, count) => event(`count-${date}`, `config:${date}:b1e0`, { count });
+// The history after undoing the repeat from a date, as the app would save it.
+const afterUndo = (events, start, week = 'F1') => {
+  const map = heads(events);
+  return heads([...events, ...changeEvents(undoRepeatChanges(map, { ...f1, week, start }), map)]);
+};
+// What a date's workout is due and how many Negative Pull-Ups sets it shows.
+const dueAndSets = (map, date) => {
+  const day = calendar(map).find((d) => d.date === date);
+  const exercise = day.sections.flatMap((s) => s.exercises).find((e) => e.id === 'b1e0');
+  return [day.week, effectiveDate(day, map), setCount(day, map, exercise)];
+};
+test('Undoing a repeat leaves none of its moves and set counts on the workouts that come back', () => {
+  const events = [
+    repeatEvent('2026-11-23'),
+    moved('2026-11-27', '2026-11-28'),
+    counted('2026-11-23', 2),
+  ];
+  assert.deepEqual(dueAndSets(heads(events), '2026-11-23'), ['F1', '2026-11-23', 2]);
+  const map = afterUndo(events, '2026-11-23');
+  assert.deepEqual(dueAndSets(map, '2026-11-23'), ['F2', '2026-11-23', 4]);
+  const friday = calendar(map).find((d) => d.date === '2026-11-27');
+  assert.equal(friday.week, 'F2');
+  assert.equal(effectiveDate(friday, map), '2026-11-27');
+  assert.equal(programsIn(map)[1].end, '2027-01-24');
+});
+test('Undoing a repeat keeps moves and set counts before it and from the next planned one on', () => {
+  const events = [
+    repeatEvent('2026-11-23'),
+    repeatEvent('2026-11-30'),
+    moved('2026-11-20', '2026-11-28'),
+    counted('2026-11-20', 2),
+    counted('2026-11-27', 2),
+    counted('2026-11-30', 2),
+    moved('2026-12-10', '2026-12-11'),
+  ];
+  const map = afterUndo(events, '2026-11-23');
+  assert.deepEqual(dueAndSets(map, '2026-11-20'), ['F1', '2026-11-28', 2]);
+  assert.deepEqual(dueAndSets(map, '2026-11-27'), ['F2', '2026-11-27', 4]);
+  assert.deepEqual(dueAndSets(map, '2026-11-30'), ['F1', '2026-11-30', 2]);
+  assert.equal(latest(map, 'schedule:2026-12-10').due, '2026-12-11');
+});
+test('Undoing a repeat that changes no workout clears nothing', () => {
+  const events = [
+    repeatEvent('2026-11-23'),
+    repeatEvent('2026-11-30', 'F2'),
+    counted('2026-11-30', 2),
+    moved('2026-12-04', '2026-12-05'),
+  ];
+  const map = afterUndo(events, '2026-11-30', 'F2');
+  assert.equal(canUndoRepeat(map, '2026-11-30'), false);
+  assert.deepEqual(dueAndSets(map, '2026-11-30'), ['F2', '2026-11-30', 2]);
+  assert.equal(latest(map, 'schedule:2026-12-04').due, '2026-12-05');
+});
+test('Choosing or undoing a repeat clears nothing in the next program', () => {
+  const w1 = { program: '2026-10-13', week: 'W1', start: '2026-11-09' };
+  const events = [
+    counted('2026-11-11', 2),
+    counted('2026-11-16', 2),
+    moved('2026-11-18', '2026-11-19'),
+  ];
+  const chosen = heads([event('w1', 'repeat:2026-11-09', w1), ...events]);
+  for (const changes of [repeatChanges(heads(events), w1), undoRepeatChanges(chosen, w1)])
+    assert.deepEqual(
+      changes.map((c) => c.entity),
+      ['repeat:2026-11-09', 'config:2026-11-11:b1e0'],
+    );
+});
+test('Undoing a repeat says what stays when the weeks after it do not all move', () => {
+  const notice = (repeats, start, week = 'F1') =>
+    undoRepeatNotice(heads(repeats), { ...f1, week, start });
+  const nov23 = repeatEvent('2026-11-23');
+  assert.equal(
+    notice([nov23], '2026-11-23'),
+    'Repeat undone. The weeks after it moved back into place.',
+  );
+  const twice = [nov23, repeatEvent('2026-11-30')];
+  assert.equal(notice(twice, '2026-11-23'), 'Repeat undone. F1 still repeats from Nov 30.');
+  assert.equal(
+    notice(twice, '2026-11-30'),
+    'Repeat undone. The weeks after it moved back into place.',
+  );
+  assert.equal(
+    notice([...twice, repeatEvent('2026-12-14', 'F2')], '2026-11-23'),
+    'Repeat undone. F1 still repeats from Nov 30.',
+  );
+  const redundant = [nov23, repeatEvent('2026-11-30', 'F2')];
+  assert.equal(
+    notice([...redundant, repeatEvent('2026-12-14')], '2026-11-30', 'F2'),
+    'Repeat undone. F2 still starts Nov 30.',
+  );
+  assert.equal(notice(redundant, '2026-11-23'), 'Repeat undone. F2 still repeats from Nov 30.');
+  assert.equal(calendar(afterUndo(redundant, '2026-11-23')).at(-1).date, '2027-01-31');
 });
 test('A repeat can be undone until something is logged from its start on', () => {
   assert.equal(canUndoRepeat(withRepeat(), '2026-11-23'), true);
