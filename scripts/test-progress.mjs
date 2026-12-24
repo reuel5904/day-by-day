@@ -199,30 +199,32 @@ test('The program summary reports the one test the program has, the Oct 16 dead 
     [['Dead Hang', undefined]],
   );
 });
-test('The Fundamentals summary takes the best of each test and compares it with the first week', () => {
+test('The Fundamentals summary reports both of its Friday tests, with no earlier week to compare', () => {
+  const map = heads([logged('2026-11-20', 'b6e0', 0, 30)]);
+  const summary = programSummary(map, programs[1], '2026-11-23');
+  assert.equal(summary.planned, 6);
+  assert.deepEqual(
+    summary.tests.map((t) => [t.name, t.unit, t.best?.value, t.baseline]),
+    [
+      ['Pull-Ups', 'reps', undefined, undefined],
+      ['Dead Hang', 'sec', 30, undefined],
+    ],
+  );
+});
+test('The Square One summary takes the best of the last Pull-Up tries and compares it with the first', () => {
   const map = heads([
-    logged('2026-11-20', 'b5e0', 0, 0),
-    logged('2026-11-20', 'b6e0', 0, 30),
-    // A dead hang between the first and last weeks is neither the baseline nor the result.
-    logged('2026-12-18', 'b6e0', 0, 60),
-    logged('2027-01-18', 'b1e0', 0, 1),
-    logged('2027-01-18', 'b2e0', 0, 12),
-    logged('2027-01-22', 'b1e0', 0, 24),
-    event('second-hang', 'config:2027-01-22:b2e0', { count: 2 }),
-    logged('2027-01-22', 'b2e0', 0, 50),
-    logged('2027-01-22', 'b2e0', 1, 55),
+    logged('2027-01-29', 'b1e0', 0, 0),
+    // A try between the first and last weeks is neither the baseline nor the result.
+    logged('2027-02-26', 'b1e0', 0, 3),
+    event('second-try', 'config:2027-03-26:b1e0', { count: 2 }),
+    logged('2027-03-26', 'b1e0', 0, 1),
+    logged('2027-03-26', 'b1e0', 1, 2),
   ]);
-  const summary = programSummary(map, programs[1], '2027-01-25');
+  const summary = programSummary(map, programs[2], '2027-03-29');
   assert.equal(summary.planned, 60);
   assert.deepEqual(
     summary.tests.map((t) => [t.name, t.unit, t.best?.value, t.baseline?.value, t.baseline?.date]),
-    [
-      ['Pull-Ups', 'reps', 1, 0, '2026-11-20'],
-      ['Negative Pull-Ups', 'sec', 12, undefined, undefined],
-      ['Chin-Ups', 'reps', undefined, undefined, undefined],
-      ['Dead Hang', 'sec', 55, 30, '2026-11-20'],
-      ['Push-Ups', 'reps', 24, undefined, undefined],
-    ],
+    [['Pull-Ups', 'reps', 2, 0, '2027-01-29']],
   );
 });
 test('The program summary counts completed workouts against planned ones and the best streak', () => {
@@ -307,20 +309,30 @@ test('All-time numbers do not drop when a new program starts, and this program�
 });
 test('The weeks run from the first program’s first week to the last one’s, marking each start', () => {
   const summary = progressSummary({}, '2026-11-18');
-  assert.equal(summary.weeks.length, 15);
+  assert.equal(summary.weeks.length, 24);
   assert.equal(summary.weeks[0].start, '2026-10-12');
-  assert.equal(summary.weeks.at(-1).end, '2027-01-24');
+  assert.equal(summary.weeks.at(-1).end, '2027-03-28');
   assert.deepEqual(
     summary.weeks.flatMap((week, i) => (week.programStart ? [[i, week.programStart.id]] : [])),
     [
       [0, '2026-10-13'],
       [5, '2026-11-16'],
+      [12, '2027-01-04'],
     ],
   );
   assert.equal(summary.thisWeek, summary.weeks[5]);
   assert.deepEqual([summary.thisWeek.completed, summary.thisWeek.planned], [0, 6]);
   assert.equal(summary.start, '2026-10-13');
-  assert.equal(summary.end, '2027-01-24');
+  assert.equal(summary.end, '2027-03-28');
+});
+test('The weeks between two programs plan no workouts and add no rest days', () => {
+  const summary = progressSummary({}, '2027-01-03');
+  assert.deepEqual(
+    summary.weeks.slice(5, 13).map((week) => week.planned),
+    [6, 0, 0, 0, 0, 0, 0, 5],
+  );
+  assert.equal(summary.restDays, 6);
+  assert.equal(calendarDay('2026-12-24', {}, '2026-12-24').status.id, 'off');
 });
 test('A week holding the end of one program and the start of the next counts both', () => {
   const moved = event('moved', 'schedule:2026-11-14', {

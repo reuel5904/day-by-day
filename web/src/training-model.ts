@@ -218,6 +218,14 @@ export const finishedPrograms = (date: string, map: Record<string, Event[]>) =>
   programsIn(map).filter((p) => p.end < date);
 export const programDays = (program: Program, map: Record<string, Event[]>) =>
   calendar(map).filter((d) => d.program === program.id);
+// The day a week arrow opens: the same weekday a week away or, where no program covers that date,
+// the nearest day in that direction that one does.
+export function weekStep(days: Day[], date: string, weeks: 1 | -1) {
+  const target = addDays(date, weeks * 7);
+  return weeks > 0
+    ? (days.find((d) => d.date >= target) ?? days.at(-1)!).date
+    : (days.filter((d) => d.date <= target).at(-1) ?? days[0]).date;
+}
 // The section's wording without the "A. Name:" lead-in that its heading already shows. A
 // variation in the lead-in stays: "Hollow Hold (tucked): 3×20s" becomes "tucked · 3×20s".
 export function prescriptionLine(section: Section) {

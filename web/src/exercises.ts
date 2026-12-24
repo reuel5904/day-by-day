@@ -8,6 +8,7 @@ export const EXERCISES = [
   'Push-Ups',
   'Diamond Push-Ups',
   'Pike Push-Ups',
+  'Split Squats',
   'Bulgarian Split Squats',
   'Glute Bridge',
   'Pistol Squat',

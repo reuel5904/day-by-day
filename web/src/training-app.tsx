@@ -87,6 +87,7 @@ import {
   undoRepeatNotice,
   untickChanges,
   validateEvents,
+  weekStep,
   workoutDuration,
   workoutSets,
   workoutStatus,
@@ -1211,10 +1212,7 @@ export default function TrainingApp({ user }: { user: User }) {
                   className="week-arrow"
                   aria-label="Previous week"
                   disabled={weekStart <= mondayOf(days[0].date)}
-                  onClick={() => {
-                    const target = days.find((d) => d.date === addDays(selected, -7));
-                    if (target) chooseDay(target.date);
-                  }}
+                  onClick={() => chooseDay(weekStep(days, selected, -1))}
                 >
                   <ChevronLeft size={18} />
                 </button>
@@ -1265,10 +1263,7 @@ export default function TrainingApp({ user }: { user: User }) {
                   className="week-arrow"
                   aria-label="Next week"
                   disabled={addDays(weekStart, 7) > days.at(-1)!.date}
-                  onClick={() => {
-                    const target = days.find((d) => d.date === addDays(selected, 7));
-                    if (target) chooseDay(target.date);
-                  }}
+                  onClick={() => chooseDay(weekStep(days, selected, 1))}
                 >
                   <ChevronRight size={18} />
                 </button>
