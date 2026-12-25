@@ -3296,6 +3296,11 @@ main {
   margin-top: -1px;
   margin-left: 28px;
 }
+.other-cardio-choice {
+  display: flex;
+  min-height: 44px;
+  font-size: 13px;
+}
 .optional-log-toggle {
   display: flex;
   align-items: center;

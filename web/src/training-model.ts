@@ -236,14 +236,19 @@ export function prescriptionLine(section: Section) {
   return section.text;
 }
 export const setKey = (day: string, e: Exercise, i: number) => `set:${day}:${e.id}:${i}`;
+// One prescribed set: the entity its result is saved under, and its exercise.
+export type WorkoutSet = { key: string; exercise: Exercise };
 export const completionKey = (key: string) => key.replace(/^set:/, 'completion:');
+const hasResult = (map: Record<string, Event[]>, key: string): boolean => {
+  const result = latest(map, key);
+  return Boolean(result && !result.skipped);
+};
 export function isSetComplete(map: Record<string, Event[]>, key: string): boolean {
   const completion = map[completionKey(key)];
   if (completion?.length > 1 || map[key]?.length > 1) return false;
   const explicit = latest(map, completionKey(key));
   if (explicit) return explicit.completed === true;
-  const result = latest(map, key);
-  return Boolean(result && !result.skipped);
+  return hasResult(map, key);
 }
 export const fixedTarget = (e: Exercise) =>
   e.unit !== 'check' && /^\d+(\.\d+)?$/.test(e.target) ? Number(e.target) : null;
@@ -277,24 +282,45 @@ export function prescribedResult(
 }
 const conflicted = (map: Record<string, Event[]>, key: string) =>
   map[key]?.length > 1 || map[completionKey(key)]?.length > 1;
+const isOpen = (map: Record<string, Event[]>, key: string) =>
+  !isSetComplete(map, key) && !conflicted(map, key);
 export function completionChanges(
   map: Record<string, Event[]>,
-  sets: { key: string; exercise: Exercise }[],
+  sets: WorkoutSet[],
   day: string,
   actualDate: string,
 ) {
   return sets
-    .filter(({ key }) => !isSetComplete(map, key) && !conflicted(map, key))
+    .filter(({ key }) => isOpen(map, key))
     .flatMap(({ key, exercise }) => {
-      const existing = latest(map, key);
-      const result =
-        existing && !existing.skipped ? null : prescribedResult(map, exercise, day, actualDate);
+      const result = hasResult(map, key) ? null : prescribedResult(map, exercise, day, actualDate);
       return [
         { entity: completionKey(key), data: { completed: true, day, actualDate } },
         ...(result ? [{ entity: key, data: result }] : []),
       ];
     });
 }
+// Other cardio completes an open run without a distance (ADR-0007). A run that already has a
+// distance stays a run.
+export function otherCardioChanges(
+  map: Record<string, Event[]>,
+  sets: WorkoutSet[],
+  day: string,
+  actualDate: string,
+) {
+  return sets
+    .filter(
+      ({ key, exercise }) => exercise.unit === 'run' && isOpen(map, key) && !hasResult(map, key),
+    )
+    .map(({ key }) => ({
+      entity: completionKey(key),
+      data: { completed: true, otherCardio: true, day, actualDate },
+    }));
+}
+export const isOtherCardio = (map: Record<string, Event[]>, key: string): boolean =>
+  isSetComplete(map, key) &&
+  !hasResult(map, key) &&
+  latest(map, completionKey(key))?.otherCardio === true;
 export function untickChanges(
   map: Record<string, Event[]>,
   key: string,
@@ -677,7 +703,12 @@ export function validEventData(entity: string, data: any): boolean {
         date(data.actualDate))
     );
   if (entity.startsWith('completion:'))
-    return typeof data.completed === 'boolean' && date(data.day) && date(data.actualDate);
+    return (
+      typeof data.completed === 'boolean' &&
+      (data.otherCardio === undefined || typeof data.otherCardio === 'boolean') &&
+      date(data.day) &&
+      date(data.actualDate)
+    );
   if (entity.startsWith('session:'))
     return (
       ['complete', 'partial', 'legacy-complete'].includes(data.status) &&
