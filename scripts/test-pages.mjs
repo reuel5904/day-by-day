@@ -11,12 +11,14 @@ await build({
 });
 const {
   calendar,
+  programAt,
   programsIn,
   canUndoRepeat,
   defaultRepeat,
   earliestRepeat,
   lastLoggedDate,
   previewRepeat,
+  repeatableProgramAt,
   repeatChanges,
   repeatKey,
   setCount,
@@ -757,19 +759,31 @@ test('A superset is headed by the names of both its exercises', () => {
     'Push-Ups + Bulgarian Split Squats',
   );
 });
-test('Today summarizes a program once its last day has passed', () => {
-  assert.equal(finishedProgramAt('2026-10-22', {}), null);
-  assert.equal(finishedProgramAt('2026-11-15', {}), null);
-  // Fundamentals starts the day after the earlier program ends, so that one is never summarized.
+test('Between programs the next one leads, and after the last one it still does', () => {
+  const at = (date, ...events) => programAt(date, heads(events)).id;
+  assert.equal(at('2026-10-01'), '2026-10-13');
+  assert.equal(at('2026-11-15'), '2026-10-13');
+  assert.equal(at('2026-11-16'), '2026-11-16');
+  assert.equal(at('2026-11-22'), '2026-11-16');
+  assert.equal(at('2026-11-23'), '2027-01-04');
+  assert.equal(at('2027-01-03'), '2027-01-04');
+  assert.equal(at('2027-04-10'), '2027-01-04');
+  const f1Again = event('f1-again', 'repeat:2026-11-23', {
+    program: '2026-11-16',
+    week: 'F1',
+    start: '2026-11-23',
+  });
+  assert.equal(at('2026-11-29', f1Again), '2026-11-16');
+  assert.equal(at('2026-11-30', f1Again), '2027-01-04');
+});
+test('Today summarizes a program once its last day has passed and none follows it', () => {
+  assert.equal(finishedProgramAt('2026-10-01', {}), null);
   assert.equal(finishedProgramAt('2026-11-16', {}), null);
-  assert.equal(finishedProgramAt('2026-11-22', {}), null);
-  // Fundamentals' summary stays up through the weeks before Square One.
-  assert.equal(finishedProgramAt('2026-11-23', {}).id, '2026-11-16');
-  assert.equal(finishedProgramAt('2027-01-03', {}).id, '2026-11-16');
-  assert.equal(finishedProgramAt('2027-01-04', {}), null);
+  // Square One follows Fundamentals, weeks later.
+  assert.equal(finishedProgramAt('2026-11-23', {}), null);
+  assert.equal(finishedProgramAt('2027-01-03', {}), null);
   assert.equal(finishedProgramAt('2027-03-28', {}), null);
   assert.equal(finishedProgramAt('2027-03-29', {}).id, '2027-01-04');
-  assert.equal(finishedProgramAt('2026-10-01', {}), null);
 });
 test('The workout due on a date is its own, or with none, one moved there', () => {
   const dueOn = (date, ...moves) => workoutDueOn(date, heads(moves))?.date;
@@ -789,7 +803,7 @@ test('The workout due on a date is its own, or with none, one moved there', () =
 test('Progress lists every program whose last day has passed', () => {
   const ids = (date) => finishedPrograms(date, {}).map((program) => program.id);
   assert.deepEqual(ids('2026-11-15'), []);
-  // The earlier program is listed from the day Fundamentals starts, though Today never showed it.
+  // The earlier programs are listed from the day after they end, though Today never shows them.
   assert.deepEqual(ids('2026-11-16'), ['2026-10-13']);
   assert.deepEqual(ids('2026-11-22'), ['2026-10-13']);
   assert.deepEqual(ids('2026-11-23'), ['2026-10-13', '2026-11-16']);
@@ -1118,6 +1132,15 @@ test('F1 can repeat in the weeks before Square One, but not into it', () => {
   const from = (start) => previewRepeat({}, { ...f1, start }, '2026-12-28');
   assert.equal(from('2026-12-28').end, '2027-01-03');
   assert.equal(from('2027-01-04').problem, 'That would run into Square One, which starts Jan 4.');
+});
+test('Weeks can repeat in the last program to have started, until the next one starts', () => {
+  const at = (date) => repeatableProgramAt(date, {})?.id;
+  assert.equal(at('2026-10-12'), undefined);
+  assert.equal(at('2026-11-15'), '2026-10-13');
+  assert.equal(at('2026-11-16'), '2026-11-16');
+  assert.equal(at('2027-01-03'), '2026-11-16');
+  assert.equal(at('2027-01-04'), '2027-01-04');
+  assert.equal(at('2027-04-10'), '2027-01-04');
 });
 test('An F1 repeat already in history leaves Square One where it was written', () => {
   const map = heads([event('f1', 'repeat:2026-11-23', { ...f1, start: '2026-11-23' })]);

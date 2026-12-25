@@ -75,6 +75,7 @@ import {
   programDays,
   programsIn,
   prescriptionLine,
+  repeatableProgramAt,
   repeatChanges,
   type Repeat,
   resultEntries,
@@ -283,11 +284,13 @@ export default function TrainingApp({ user }: { user: User }) {
   const dueToday = workoutDueOn(today, map);
   const currentDay = firstToday(days, today);
   const selected = chosen ?? dueToday?.date ?? currentDay.date;
-  // The date the week strip is on, since a workout moved to today can come from another week.
-  const shownDate = chosen ?? (dueToday ? today : currentDay.date);
+  // The date the week strip is on: the chosen day, else today or, where no program covers it, the
+  // date the next workout is due.
+  const shownDate =
+    chosen ?? (dueToday || currentDay.date === today ? today : effectiveDate(currentDay, map));
   const programsFinished = finishedPrograms(today, map);
-  // The program whose summary is showing: on Today once it has ended, unless a workout is due, or
-  // one chosen on Progress.
+  // The program whose summary is showing: on Today once the last one has ended, unless a workout
+  // is due, or one chosen on Progress.
   const summarized =
     view === 'today' && !chosen && !dueToday
       ? finishedProgramAt(today, map)
@@ -765,7 +768,7 @@ export default function TrainingApp({ user }: { user: User }) {
   const programDates = programDays(currentProgram, map).map((d) => d.date);
   const programLength = programDates.length;
   // Counts only days the program covers, since a repeated week can start after a break in them.
-  const dayNumber = Math.max(1, programDates.filter((date) => date <= today).length);
+  const dayNumber = programDates.filter((date) => date <= today).length;
   const previous = (e: Exercise, variation: string, assistance: string) =>
     results
       .filter(
@@ -1001,9 +1004,10 @@ export default function TrainingApp({ user }: { user: User }) {
       (b.status.actualDate || b.day.date).localeCompare(a.status.actualDate || a.day.date),
     )
     .slice(0, 10);
-  // The Schedule leads with the running program, then lists the ones after it, then the ones
-  // before it, newest first.
+  // The Schedule leads with the running program or, between programs, the next one. Then come the
+  // ones after it, then the ones before it, newest first.
   const scheduled = currentProgram;
+  const repeatable = repeatableProgramAt(today, map);
   const scheduledPrograms = [
     ...programsIn(map).filter((p) => p.start >= scheduled.start),
     ...programsIn(map)
@@ -1105,7 +1109,9 @@ export default function TrainingApp({ user }: { user: User }) {
           </div>
           <div className="program-meta">
             <span>
-              Day {dayNumber} of {programLength}
+              {dayNumber
+                ? `Day ${dayNumber} of ${programLength}`
+                : `Starts ${dateLabel(currentProgram.start, { weekday: 'short', month: 'short', day: 'numeric' })}`}
             </span>
             <span>{Math.round((dayNumber / programLength) * 100)}%</span>
           </div>
@@ -1872,7 +1878,7 @@ export default function TrainingApp({ user }: { user: User }) {
                                   <RotateCcw size={15} />
                                 </button>
                               )}
-                              {p.start >= scheduled.start && list[0].date <= today && (
+                              {p.id === repeatable?.id && list[0].date <= today && (
                                 <button
                                   className="text-link"
                                   onClick={() => {

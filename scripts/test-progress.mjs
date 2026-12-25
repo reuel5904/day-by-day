@@ -307,6 +307,11 @@ test('All-time numbers do not drop when a new program starts, and this program�
   });
   assert.equal(firstDay.measurements, lastDay.measurements);
 });
+test('Between programs, this program’s numbers are the next one’s', () => {
+  const summary = progressSummary(heads(tickAll('2026-11-16')), '2026-12-24');
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.thisProgram.completed, 0);
+});
 test('The weeks run from the first program’s first week to the last one’s, marking each start', () => {
   const summary = progressSummary({}, '2026-11-18');
   assert.equal(summary.weeks.length, 24);

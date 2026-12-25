@@ -199,20 +199,21 @@ function scheduleOf(map: Record<string, Event[]>) {
 // Every day the programs now cover: as written, except where a repeated week has changed them.
 export const calendar = (map: Record<string, Event[]>) => scheduleOf(map).days;
 export const programsIn = (map: Record<string, Event[]>) => scheduleOf(map).programs;
-// The program running on a date; between programs, the last one that started; before any, the first.
+// The program running on a date or, when none is, the next one to start; after the last, the last.
 export function programAt(date: string, map: Record<string, Event[]>) {
   const programs = programsIn(map);
-  return (
-    programs.find((p) => p.start <= date && date <= p.end) ??
-    programs.filter((p) => p.start <= date).at(-1) ??
-    programs[0]
-  );
+  return programs.find((p) => date <= p.end) ?? programs.at(-1)!;
 }
-// The program whose last day has passed, until the next one starts.
+// The program Today summarizes: the last one, once its last day has passed.
 export function finishedProgramAt(date: string, map: Record<string, Event[]>) {
   const program = programAt(date, map);
   return program.end < date ? program : null;
 }
+// The program whose weeks can repeat: the last to have started, even once it has ended.
+export const repeatableProgramAt = (date: string, map: Record<string, Event[]>) =>
+  programsIn(map)
+    .filter((p) => p.start <= date)
+    .at(-1);
 // Every program whose last day has passed, oldest first.
 export const finishedPrograms = (date: string, map: Record<string, Event[]>) =>
   programsIn(map).filter((p) => p.end < date);
