@@ -329,6 +329,11 @@ export const mergeEvents = (a: Event[], b: Event[]) =>
   Array.from(new Map([...a, ...b].map((e) => [e.id, e])).values());
 export const effectiveDate = (d: Day, map: Record<string, Event[]>) =>
   latest(map, `schedule:${d.date}`)?.due || d.date;
+// The workout due on a date: its own or, on a rest day or between programs, one moved there.
+export function workoutDueOn(date: string, map: Record<string, Event[]>) {
+  const due = calendar(map).filter((d) => d.sections.length && effectiveDate(d, map) === date);
+  return due.find((d) => d.date === date) ?? due[0];
+}
 export function deadline(d: Day, map: Record<string, Event[]>) {
   const s = latest(map, `schedule:${d.date}`);
   if (!s) return d.date;

@@ -19,7 +19,7 @@ Changes sync shortly after editing, on focus/reconnection, and every 45 seconds 
 
 Signed-out history and each account's cached history use separate browser storage. Signing out on one browser leaves other devices signed in; any queued changes remain available when that account signs back in. Timer state and sound preferences stay local to each browser. Export JSON through Settings & backup to keep an independent backup.
 
-- Today opens with one row for the workout (title, date, week, sets done and reschedule), then its sets, so the first set is on a phone's first screen.
+- Today opens with one row for the workout (title, date, week, sets done and reschedule), then its sets, so the first set is on a phone's first screen. On a rest day, or between programs, it opens a workout moved to that date if there is one.
 - On phones, Today, Schedule and Progress tabs sit at the bottom with the rest timer floating above them.
 - Light and dark themes follow the device setting.
 - The screen and day live in the URL (`#/workout/2026-10-22`, `#/schedule`, `#/progress`, `#/progress/2026-10-13` for a finished program's summary), so a refresh keeps your place, the back button works, and a link opens a specific day.

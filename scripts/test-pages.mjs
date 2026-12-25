@@ -54,6 +54,7 @@ const {
   formatClock,
   formatDuration,
   weekStep,
+  workoutDueOn,
 } = await import('../.work/pages-test/training-model.mjs');
 const { EXERCISES } = await import('../.work/pages-test/exercises.mjs');
 const days = calendar({});
@@ -70,6 +71,8 @@ const event = (id, entity, data, parents = []) => ({
   parents,
   at: '2026-10-19T12:00:00.000Z',
 });
+const moved = (date, due) =>
+  event(`move-${date}`, `schedule:${date}`, { due, originalDate: date, lateMove: false });
 const requiredSets = (date) =>
   days
     .find((d) => d.date === date)
@@ -221,9 +224,9 @@ test('F1 starts every exercise at its written number', () => {
   assert.deepEqual(written('2026-11-21'), ['Run [Easy run] 1×2.5 mi']);
   assert.deepEqual(written('2026-11-22'), []);
 });
-const exercisesIn = (program) =>
-  program.flatMap((d) =>
-    d.sections.flatMap((s) => s.exercises.map((e) => ({ ...e, date: d.date, code: d.code }))),
+const exercisesIn = (programDays) =>
+  programDays.flatMap((d) =>
+    d.sections.flatMap((s) => s.exercises.map((e) => ({ ...e, date: d.date }))),
   );
 const fundamentalsExercises = exercisesIn(fundamentals);
 const squareOneExercises = exercisesIn(squareOne);
@@ -399,21 +402,22 @@ test('The numbers in each Square One superset line are the ones its sets record'
     );
   }
 });
-for (const [program, title] of [
-  [fundamentals, 'Fundamentals'],
-  [squareOne, 'Square One'],
+for (const [id, title] of [
+  ['2026-11-16', 'Fundamentals'],
+  ['2027-01-04', 'Square One'],
 ])
   test(`The ${title} roadmap and its structured data agree line for line`, () => {
-    const file = `web/src/programs/${program[0].program}/roadmap.md`;
+    const programDays = daysOf(id);
+    const file = `web/src/programs/${id}/roadmap.md`;
     const lines = readFileSync(file, 'utf8').replaceAll('**', '').split('\n');
     assert.deepEqual(
       lines.filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
-      program.flatMap((d) => d.sections.map((s) => s.text)),
+      programDays.flatMap((d) => d.sections.map((s) => s.text)),
     );
     const label = (date, opts) => new Date(date + 'T12:00:00').toLocaleDateString('en-US', opts);
     assert.deepEqual(
       lines.filter((l) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /.test(l)),
-      program.map(
+      programDays.map(
         (d) =>
           `${label(d.date, { weekday: 'short' })} ${label(d.date, { month: 'short', day: 'numeric' })} · ${d.title}`,
       ),
@@ -423,7 +427,7 @@ for (const [program, title] of [
       lines.flatMap((l, i) =>
         l.startsWith('## ') ? [`${l.replace(/^## (\w+) · .* · /, '$1 ')}: ${lines[i + 2]}`] : [],
       ),
-      [...new Set(program.map((d) => `${d.code} ${d.phase}: ${d.note}`))],
+      [...new Set(programDays.map((d) => `${d.code} ${d.phase}: ${d.note}`))],
     );
   });
 test('Every exercise is on the shared exercise list', () => {
@@ -766,6 +770,21 @@ test('Today summarizes a program once its last day has passed', () => {
   assert.equal(finishedProgramAt('2027-03-28', {}), null);
   assert.equal(finishedProgramAt('2027-03-29', {}).id, '2027-01-04');
   assert.equal(finishedProgramAt('2026-10-01', {}), null);
+});
+test('The workout due on a date is its own, or with none, one moved there', () => {
+  const dueOn = (date, ...moves) => workoutDueOn(date, heads(moves))?.date;
+  assert.equal(dueOn('2027-01-08'), '2027-01-08');
+  assert.equal(dueOn('2027-01-08', moved('2027-01-07', '2027-01-08')), '2027-01-08');
+  assert.equal(dueOn('2027-01-08', moved('2027-01-11', '2027-01-08')), '2027-01-08');
+  const pushedBack = [moved('2027-01-08', '2027-01-09'), moved('2027-01-07', '2027-01-08')];
+  assert.equal(dueOn('2027-01-08', ...pushedBack), '2027-01-07');
+  assert.equal(dueOn('2027-01-07', ...pushedBack), undefined);
+  // Square One sends a missed workout to Saturday, a rest day.
+  assert.equal(dueOn('2027-01-09'), undefined);
+  assert.equal(dueOn('2027-01-09', moved('2027-01-06', '2027-01-09')), '2027-01-06');
+  // No program covers Jan 2.
+  assert.equal(dueOn('2027-01-02'), undefined);
+  assert.equal(dueOn('2027-01-02', moved('2027-01-04', '2027-01-02')), '2027-01-04');
 });
 test('Progress lists every program whose last day has passed', () => {
   const ids = (date) => finishedPrograms(date, {}).map((program) => program.id);
@@ -1192,8 +1211,6 @@ test('A repeat before one already planned clears no moves or set counts from tha
   assert.deepEqual(cleared('S2', '2027-01-18'), ['config:2027-01-18:b1e0', 'schedule:2027-01-28']);
   assert.deepEqual(cleared('S1', '2027-01-25'), ['schedule:2027-01-28']);
 });
-const moved = (date, due) =>
-  event(`move-${date}`, `schedule:${date}`, { due, originalDate: date, lateMove: false });
 const counted = (date, count) => event(`count-${date}`, `config:${date}:b1e0`, { count });
 // The history after undoing the repeat from a date, as the app would save it.
 const afterUndo = (events, start, week = 'S1') => {
