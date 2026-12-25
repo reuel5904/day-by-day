@@ -237,13 +237,16 @@ export function prescriptionLine(section: Section) {
 }
 export const setKey = (day: string, e: Exercise, i: number) => `set:${day}:${e.id}:${i}`;
 export const completionKey = (key: string) => key.replace(/^set:/, 'completion:');
+const hasResult = (map: Record<string, Event[]>, key: string): boolean => {
+  const result = latest(map, key);
+  return Boolean(result && !result.skipped);
+};
 export function isSetComplete(map: Record<string, Event[]>, key: string): boolean {
   const completion = map[completionKey(key)];
   if (completion?.length > 1 || map[key]?.length > 1) return false;
   const explicit = latest(map, completionKey(key));
   if (explicit) return explicit.completed === true;
-  const result = latest(map, key);
-  return Boolean(result && !result.skipped);
+  return hasResult(map, key);
 }
 export const fixedTarget = (e: Exercise) =>
   e.unit !== 'check' && /^\d+(\.\d+)?$/.test(e.target) ? Number(e.target) : null;
@@ -295,6 +298,31 @@ export function completionChanges(
       ];
     });
 }
+// Other cardio completes an open run without a distance (ADR-0007). A run with a distance has no
+// changes to make, so it can't lose one.
+export function otherCardioChanges(
+  map: Record<string, Event[]>,
+  sets: { key: string; exercise: Exercise }[],
+  day: string,
+  actualDate: string,
+) {
+  return sets
+    .filter(
+      ({ key, exercise }) =>
+        exercise.unit === 'run' &&
+        !isSetComplete(map, key) &&
+        !conflicted(map, key) &&
+        !hasResult(map, key),
+    )
+    .map(({ key }) => ({
+      entity: completionKey(key),
+      data: { completed: true, otherCardio: true, day, actualDate },
+    }));
+}
+export const isOtherCardio = (map: Record<string, Event[]>, key: string): boolean =>
+  isSetComplete(map, key) &&
+  !hasResult(map, key) &&
+  latest(map, completionKey(key))?.otherCardio === true;
 export function untickChanges(
   map: Record<string, Event[]>,
   key: string,
@@ -677,7 +705,12 @@ export function validEventData(entity: string, data: any): boolean {
         date(data.actualDate))
     );
   if (entity.startsWith('completion:'))
-    return typeof data.completed === 'boolean' && date(data.day) && date(data.actualDate);
+    return (
+      typeof data.completed === 'boolean' &&
+      (data.otherCardio === undefined || typeof data.otherCardio === 'boolean') &&
+      date(data.day) &&
+      date(data.actualDate)
+    );
   if (entity.startsWith('session:'))
     return (
       ['complete', 'partial', 'legacy-complete'].includes(data.status) &&

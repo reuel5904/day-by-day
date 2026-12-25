@@ -10,8 +10,16 @@ await build({
 });
 const { progressSummary, calendarDay, programSummary } =
   await import('../.work/progress-test/progress-model.mjs');
-const { calendar, programsIn, heads, completionChanges, setKey, streaks, workoutStatus } =
-  await import('../.work/progress-test/training-model.mjs');
+const {
+  calendar,
+  programsIn,
+  heads,
+  completionChanges,
+  otherCardioChanges,
+  setKey,
+  streaks,
+  workoutStatus,
+} = await import('../.work/progress-test/training-model.mjs');
 const days = calendar({});
 const programs = programsIn({});
 const event = (id, entity, data, parents = []) => ({
@@ -57,6 +65,27 @@ test('Ticking every box of three workouts fills the workout stats without pressi
   assert.equal(summary.distance, 1.5);
   assert.ok(summary.measurements > 0);
   assert.deepEqual(streaks(map, '2026-10-22'), { current: 3, best: 3 });
+});
+test('Other cardio in place of a run completes the workout without counting as running', () => {
+  const otherCardio = (date) => {
+    const [run] = dayOf(date).sections.find((s) => s.kind === 'run').exercises;
+    const runSets = [{ key: setKey(date, run, 0), exercise: run }];
+    const [change] = otherCardioChanges({}, runSets, date, date);
+    return event(`cardio-${date}`, change.entity, change.data);
+  };
+  const map = heads([
+    otherCardio('2026-10-20'),
+    ...tickAll('2026-10-20').filter(({ entity }) => !entity.endsWith(':b1e0:0')),
+    ...tickAll('2026-10-22'),
+    // Its core work is still open, so this workout isn't complete.
+    otherCardio('2026-10-27'),
+  ]);
+  const summary = progressSummary(map, '2026-10-27');
+  assert.equal(summary.completed, 2);
+  assert.equal(summary.otherCardio, 1);
+  assert.equal(summary.thisProgram.otherCardio, 1);
+  assert.equal(summary.runs, 1);
+  assert.equal(summary.distance, 1.5);
 });
 test('Sunday is a rest day without a check-in or workout credit', () => {
   const rest = dayOf('2026-10-18');

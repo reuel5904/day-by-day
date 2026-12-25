@@ -29,7 +29,7 @@ Signed-out history and each account's cached history use separate browser storag
 - Rest presets of 30, 45, 60, 90, and 120 seconds, plus custom minutes and seconds, pause/reset/add-time, and a repeating alarm with Stop alarm.
 - Progress shows completed workouts, checked sets, active training days and strength/running totals across every program, each with the current program's number beside it, plus weekly completed/planned workouts and rest days for every program. A workout is complete as soon as every exercise set is ticked; warm-ups and cool-downs are optional, and Finish early saves a partial workout.
 - Schedule, session notes, rescheduling, weekly completion, rest-aware streaks, exercise history, comparable personal bests, and running time/distance/pace.
-- Ticking a fixed-target set records its number (3×20s records 20 seconds per set; a run records its planned distance). Ranges and max tests ask for the number when ticked, and unticking removes only numbers that ticking recorded (ADR-0007).
+- Ticking a fixed-target set records its number (3×20s records 20 seconds per set; a run records its planned distance). Ranges and max tests ask for the number when ticked, and unticking removes only numbers that ticking recorded (ADR-0007). On a day you do other cardio instead of the run, "I did other cardio instead" completes the run without recording miles.
 - Offline reopening after an online visit. Keep the page open and interact once for timer audio; locked-screen alerts are not guaranteed.
 
 Workouts imported from the original app keep their checkmarks and notes as imported completions, with no assumed training date, set results or streak credit.

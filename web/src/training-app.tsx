@@ -18,6 +18,7 @@ import {
   Flame,
   Flag,
   Footprints,
+  HeartPulse,
   Leaf,
   LoaderCircle,
   Pause,
@@ -51,6 +52,7 @@ import {
   currentVariation,
   fixedTarget,
   isFinished,
+  isOtherCardio,
   isSetComplete,
   dateLabel,
   Day,
@@ -69,6 +71,7 @@ import {
   mergeEvents,
   mondayOf,
   moveWorkout,
+  otherCardioChanges,
   pauseClock,
   previewRepeat,
   programAt,
@@ -834,6 +837,17 @@ export default function TrainingApp({ user }: { user: User }) {
     setBulkUndo([]);
     if (!done) afterSingleCompletion(e, i, section, false);
   };
+  // Undefined, so the choice stays hidden, when none of the sets can be other cardio.
+  const otherCardioFor = (sets: { key: string; exercise: Exercise }[]) => {
+    const changes = otherCardioChanges(map, sets, selected, loggingDate);
+    if (!changes.length) return undefined;
+    return () => {
+      if (!validTrainingDate()) return;
+      writeMany([...changes, ...clockStart()]);
+      setBulkUndo([]);
+      stopAlarm();
+    };
+  };
   const checkAll = (sets: { key: string; exercise: Exercise }[], label: string) => {
     if (!validTrainingDate()) return;
     const changes = completionChanges(map, sets, selected, loggingDate);
@@ -1523,6 +1537,9 @@ export default function TrainingApp({ user }: { user: User }) {
                                 notify={notify}
                                 results={results}
                                 onToggle={(i) => toggleSet(prescribed(section, e), i, section)}
+                                onOtherCardio={otherCardioFor(
+                                  sets.filter((set) => set.exercise.id === e.id),
+                                )}
                                 onCheckAll={() =>
                                   checkAll(
                                     sets.filter((set) => set.exercise.id === e.id),
@@ -2569,6 +2586,7 @@ function ExerciseLogger({
   notify,
   results,
   onToggle,
+  onOtherCardio,
   onCheckAll,
 }: {
   exercise: Exercise;
@@ -2580,6 +2598,7 @@ function ExerciseLogger({
   notify: (s: string) => void;
   results: any[];
   onToggle: (i: number) => void;
+  onOtherCardio?: () => void;
   onCheckAll: () => void;
 }) {
   const defaultVariation = currentVariation(map, e);
@@ -2674,11 +2693,13 @@ function ExerciseLogger({
                 <span className="checkbox">{completed[i] && <Check size={16} />}</span>
                 <strong>Set {i + 1}</strong>
                 <span className="set-target">
-                  {e.unit === 'run'
-                    ? `${e.target || 'Planned'} mi`
-                    : e.target
-                      ? `${e.target} ${e.unit}${e.sides ? ' / side' : ''}`
-                      : 'As prescribed'}
+                  {isOtherCardio(map, setKey(day.date, e, i))
+                    ? 'Other cardio'
+                    : e.unit === 'run'
+                      ? `${e.target || 'Planned'} mi`
+                      : e.target
+                        ? `${e.target} ${e.unit}${e.sides ? ' / side' : ''}`
+                        : 'As prescribed'}
                 </span>
                 <span className="completion-copy">
                   {conflict ? 'Review edits' : completed[i] ? 'Completed' : 'Mark complete'}
@@ -2721,6 +2742,11 @@ function ExerciseLogger({
           }}
           onCancel={() => setPrompt(null)}
         />
+      )}
+      {onOtherCardio && (
+        <button className="optional-log-toggle" onClick={onOtherCardio}>
+          <HeartPulse size={15} /> I did other cardio instead
+        </button>
       )}
       <button
         className="optional-log-toggle"

@@ -36,7 +36,9 @@ const {
   completionChanges,
   completionKey,
   currentVariation,
+  isOtherCardio,
   isSetComplete,
+  otherCardioChanges,
   setKey,
   untickChanges,
   workoutStatus,
@@ -679,6 +681,88 @@ test('Ticking a run records its planned distance without a time', () => {
   const [result] = resultEntries(heads(events));
   assert.equal(result.value, 1);
   assert.equal(result.seconds, undefined);
+});
+const firstSetOf = (date, id) => {
+  const exercise = exerciseOf(date, id);
+  return [{ key: setKey(date, exercise, 0), exercise }];
+};
+const runSets = firstSetOf('2026-10-20', 'b1e0');
+const runKey = runSets[0].key;
+const didOtherCardio = () =>
+  changeEvents(otherCardioChanges({}, runSets, '2026-10-20', '2026-10-20'));
+const ran = (id, value) =>
+  event(id, runKey, {
+    value,
+    unit: 'run',
+    name: 'Run',
+    variation: 'Easy run',
+    assistance: '',
+    sides: false,
+    day: '2026-10-20',
+    actualDate: '2026-10-20',
+  });
+test('Other cardio completes a run without a distance, and the workout can be on time', () => {
+  const events = didOtherCardio();
+  assert.equal(isSetComplete(heads(events), runKey), true);
+  assert.equal(isOtherCardio(heads(events), runKey), true);
+  assert.deepEqual(resultEntries(heads(events)), []);
+  const rest = requiredSets('2026-10-20').filter((set) => set !== 'b1e0:0');
+  const map = heads([...events, ...tick('2026-10-20', rest)]);
+  const day = days.find((d) => d.date === '2026-10-20');
+  assert.equal(workoutStatus(day, map, '2026-10-20').id, 'complete');
+  assert.equal(onTime(day, map), true);
+});
+test('Unticking other cardio leaves the run open with nothing recorded', () => {
+  const events = didOtherCardio();
+  const map = heads(events);
+  const unticked = heads([
+    ...events,
+    ...changeEvents(untickChanges(map, runKey, '2026-10-20', '2026-10-20'), map),
+  ]);
+  assert.equal(isSetComplete(unticked, runKey), false);
+  assert.equal(isOtherCardio(unticked, runKey), false);
+  assert.deepEqual(resultEntries(unticked), []);
+});
+test('A distance saved after other cardio makes it a run again', () => {
+  const map = heads([...didOtherCardio(), ran('after-all', 1.2)]);
+  assert.equal(isSetComplete(map, runKey), true);
+  assert.equal(isOtherCardio(map, runKey), false);
+  assert.equal(resultEntries(map)[0].value, 1.2);
+  const twoToReview = heads([...didOtherCardio(), ran('left', 1.2), ran('right', 1.5)]);
+  assert.equal(isOtherCardio(twoToReview, runKey), false);
+});
+test('Check all leaves a run done as other cardio as it is', () => {
+  const map = heads(didOtherCardio());
+  assert.deepEqual(completionChanges(map, runSets, '2026-10-20', '2026-10-20'), []);
+});
+test('Only an open run with nothing recorded can be other cardio', () => {
+  const offered = (events, sets = runSets) =>
+    otherCardioChanges(heads(events), sets, '2026-10-20', '2026-10-20').length > 0;
+  const mark = (id, completed) =>
+    event(id, completionKey(runKey), {
+      completed,
+      day: '2026-10-20',
+      actualDate: '2026-10-20',
+    });
+  assert.equal(offered([]), true);
+  // Finishing early marks an open set skipped, which records nothing.
+  assert.equal(offered([event('skipped', runKey, { skipped: true })]), true);
+  assert.equal(offered([mark('ticked', true)]), false);
+  // Unticking keeps a distance you entered, so this run is open but not empty.
+  assert.equal(offered([ran('entered', 1.2), mark('unticked', false)]), false);
+  assert.equal(offered([mark('here', true), mark('there', false)]), false);
+  assert.equal(offered([ran('left', 1.2), ran('right', 1.5)]), false);
+  // The warm-up, a hold and an exercise counted in reps.
+  for (const id of ['b0e0', 'b2e0', 'b6e0'])
+    assert.equal(offered([], firstSetOf('2026-10-20', id)), false, id);
+});
+test('A history with other cardio validates, and a malformed mark is rejected', () => {
+  const [marked] = didOtherCardio();
+  assert.equal(validateEvents([marked]), true);
+  assert.equal(
+    validateEvents([{ ...marked, data: { ...marked.data, otherCardio: 'dancing' } }]),
+    false,
+  );
 });
 test('Unticking removes a number that ticking recorded but keeps one you entered', () => {
   const hold = exerciseOf('2026-10-13', 'b2e0');
