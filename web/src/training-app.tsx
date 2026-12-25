@@ -75,6 +75,7 @@ import {
   programDays,
   programsIn,
   prescriptionLine,
+  repeatableProgramAt,
   repeatChanges,
   type Repeat,
   resultEntries,
@@ -87,6 +88,8 @@ import {
   undoRepeatNotice,
   untickChanges,
   validateEvents,
+  weekStep,
+  workoutDueOn,
   workoutDuration,
   workoutSets,
   workoutStatus,
@@ -128,7 +131,7 @@ const idleTimer: TimerState = {
   running: false,
 };
 const firstToday = (days: Day[], today: string) =>
-  days.find((d) => d.date >= today)?.date || days.at(-1)!.date;
+  days.find((d) => d.date >= today) ?? days.at(-1)!;
 const endLabel = (date: string) =>
   dateLabel(date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 const remainingAt = (t: TimerState) =>
@@ -278,11 +281,18 @@ export default function TrainingApp({ user }: { user: User }) {
   const map = useMemo(() => heads(store.events), [store.events]);
   const days = calendar(map);
   const chosen = screen.date && days.some((d) => d.date === screen.date) ? screen.date : null;
-  const selected = chosen ?? firstToday(days, today);
+  const dueToday = workoutDueOn(today, map);
+  const currentDay = firstToday(days, today);
+  const selected = chosen ?? dueToday?.date ?? currentDay.date;
+  // The date the week strip is on: the chosen day, else today or, where no program covers it, the
+  // date the next workout is due.
+  const shownDate =
+    chosen ?? (dueToday || currentDay.date === today ? today : effectiveDate(currentDay, map));
   const programsFinished = finishedPrograms(today, map);
-  // The program whose summary is showing: on Today once it has ended, or one chosen on Progress.
+  // The program whose summary is showing: on Today once the last one has ended, unless a workout
+  // is due, or one chosen on Progress.
   const summarized =
-    view === 'today' && !chosen
+    view === 'today' && !chosen && !dueToday
       ? finishedProgramAt(today, map)
       : view === 'progress'
         ? (programsFinished.find((p) => p.id === screen.program) ?? null)
@@ -730,7 +740,7 @@ export default function TrainingApp({ user }: { user: User }) {
     });
     setModal(null);
   };
-  const weekStart = mondayOf(selected);
+  const weekStart = mondayOf(shownDate);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const planned = days.filter(
     (d) => d.sections.length && due(d) >= weekStart && due(d) <= addDays(weekStart, 6),
@@ -755,18 +765,10 @@ export default function TrainingApp({ user }: { user: User }) {
   const program = programAt(day.date, map);
   const weekIndex = program.weeks.indexOf(day.code) + 1;
   const currentProgram = programAt(today, map);
-  const programLength = programDays(currentProgram, map).length;
-  const dayNumber = Math.max(
-    1,
-    Math.min(
-      programLength,
-      Math.round(
-        (new Date(today + 'T12:00:00').getTime() -
-          new Date(currentProgram.start + 'T12:00:00').getTime()) /
-          86400000,
-      ) + 1,
-    ),
-  );
+  const programDates = programDays(currentProgram, map).map((d) => d.date);
+  const programLength = programDates.length;
+  // Counts only days the program covers, since a repeated week can start after a break in them.
+  const dayNumber = programDates.filter((date) => date <= today).length;
   const previous = (e: Exercise, variation: string, assistance: string) =>
     results
       .filter(
@@ -1002,9 +1004,10 @@ export default function TrainingApp({ user }: { user: User }) {
       (b.status.actualDate || b.day.date).localeCompare(a.status.actualDate || a.day.date),
     )
     .slice(0, 10);
-  // The Schedule leads with the running program, then lists the ones after it, then the ones
-  // before it, newest first.
+  // The Schedule leads with the running program or, between programs, the next one. Then come the
+  // ones after it, then the ones before it, newest first.
   const scheduled = currentProgram;
+  const repeatable = repeatableProgramAt(today, map);
   const scheduledPrograms = [
     ...programsIn(map).filter((p) => p.start >= scheduled.start),
     ...programsIn(map)
@@ -1106,7 +1109,9 @@ export default function TrainingApp({ user }: { user: User }) {
           </div>
           <div className="program-meta">
             <span>
-              Day {dayNumber} of {programLength}
+              {dayNumber
+                ? `Day ${dayNumber} of ${programLength}`
+                : `Starts ${dateLabel(currentProgram.start, { weekday: 'short', month: 'short', day: 'numeric' })}`}
             </span>
             <span>{Math.round((dayNumber / programLength) * 100)}%</span>
           </div>
@@ -1211,10 +1216,7 @@ export default function TrainingApp({ user }: { user: User }) {
                   className="week-arrow"
                   aria-label="Previous week"
                   disabled={weekStart <= mondayOf(days[0].date)}
-                  onClick={() => {
-                    const target = days.find((d) => d.date === addDays(selected, -7));
-                    if (target) chooseDay(target.date);
-                  }}
+                  onClick={() => chooseDay(weekStep(days, shownDate, -1))}
                 >
                   <ChevronLeft size={18} />
                 </button>
@@ -1265,10 +1267,7 @@ export default function TrainingApp({ user }: { user: User }) {
                   className="week-arrow"
                   aria-label="Next week"
                   disabled={addDays(weekStart, 7) > days.at(-1)!.date}
-                  onClick={() => {
-                    const target = days.find((d) => d.date === addDays(selected, 7));
-                    if (target) chooseDay(target.date);
-                  }}
+                  onClick={() => chooseDay(weekStep(days, shownDate, 1))}
                 >
                   <ChevronRight size={18} />
                 </button>
@@ -1805,7 +1804,7 @@ export default function TrainingApp({ user }: { user: User }) {
                           <details
                             className="schedule-week"
                             key={code}
-                            open={p.id === day.program && code === day.code}
+                            open={p.id === currentDay.program && code === currentDay.code}
                           >
                             <summary>
                               <div>
@@ -1879,7 +1878,7 @@ export default function TrainingApp({ user }: { user: User }) {
                                   <RotateCcw size={15} />
                                 </button>
                               )}
-                              {p.start >= scheduled.start && list[0].date <= today && (
+                              {p.id === repeatable?.id && list[0].date <= today && (
                                 <button
                                   className="text-link"
                                   onClick={() => {

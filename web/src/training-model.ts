@@ -199,25 +199,34 @@ function scheduleOf(map: Record<string, Event[]>) {
 // Every day the programs now cover: as written, except where a repeated week has changed them.
 export const calendar = (map: Record<string, Event[]>) => scheduleOf(map).days;
 export const programsIn = (map: Record<string, Event[]>) => scheduleOf(map).programs;
-// The program running on a date; between programs, the last one that started; before any, the first.
+// The program running on a date or, when none is, the next one to start; after the last, the last.
 export function programAt(date: string, map: Record<string, Event[]>) {
   const programs = programsIn(map);
-  return (
-    programs.find((p) => p.start <= date && date <= p.end) ??
-    programs.filter((p) => p.start <= date).at(-1) ??
-    programs[0]
-  );
+  return programs.find((p) => date <= p.end) ?? programs.at(-1)!;
 }
-// The program whose last day has passed, until the next one starts.
+// The program Today summarizes: the last one, once its last day has passed.
 export function finishedProgramAt(date: string, map: Record<string, Event[]>) {
   const program = programAt(date, map);
   return program.end < date ? program : null;
 }
+// The program whose weeks can repeat: the last to have started, even once it has ended.
+export const repeatableProgramAt = (date: string, map: Record<string, Event[]>) =>
+  programsIn(map)
+    .filter((p) => p.start <= date)
+    .at(-1);
 // Every program whose last day has passed, oldest first.
 export const finishedPrograms = (date: string, map: Record<string, Event[]>) =>
   programsIn(map).filter((p) => p.end < date);
 export const programDays = (program: Program, map: Record<string, Event[]>) =>
   calendar(map).filter((d) => d.program === program.id);
+// The day a week arrow opens: the same weekday a week away or, where no program covers that date,
+// the nearest day in that direction that one does.
+export function weekStep(days: Day[], date: string, weeks: 1 | -1) {
+  const target = addDays(date, weeks * 7);
+  return weeks > 0
+    ? (days.find((d) => d.date >= target) ?? days.at(-1)!).date
+    : (days.filter((d) => d.date <= target).at(-1) ?? days[0]).date;
+}
 // The section's wording without the "A. Name:" lead-in that its heading already shows. A
 // variation in the lead-in stays: "Hollow Hold (tucked): 3×20s" becomes "tucked · 3×20s".
 export function prescriptionLine(section: Section) {
@@ -321,6 +330,11 @@ export const mergeEvents = (a: Event[], b: Event[]) =>
   Array.from(new Map([...a, ...b].map((e) => [e.id, e])).values());
 export const effectiveDate = (d: Day, map: Record<string, Event[]>) =>
   latest(map, `schedule:${d.date}`)?.due || d.date;
+// The workout due on a date: its own or, on a rest day or between programs, one moved there.
+export function workoutDueOn(date: string, map: Record<string, Event[]>) {
+  const due = calendar(map).filter((d) => d.sections.length && effectiveDate(d, map) === date);
+  return due.find((d) => d.date === date) ?? due[0];
+}
 export function deadline(d: Day, map: Record<string, Event[]>) {
   const s = latest(map, `schedule:${d.date}`);
   if (!s) return d.date;
