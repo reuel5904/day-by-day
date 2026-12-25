@@ -633,6 +633,17 @@ test('Ticking a fixed-target set records that target as its result', () => {
   assert.equal(result.variation, 'tucked');
   assert.equal(result.asPrescribed, true);
 });
+test('Ticking a set that Finish early marked skipped still records its target', () => {
+  const hold = exerciseOf('2026-10-13', 'b2e0');
+  const key = setKey('2026-10-13', hold, 0);
+  const skipped = [event('skipped', key, { skipped: true, day: '2026-10-13' })];
+  const map = heads(skipped);
+  const ticked = changeEvents(
+    completionChanges(map, [{ key, exercise: hold }], '2026-10-13', '2026-10-13'),
+    map,
+  );
+  assert.equal(resultEntries(heads([...skipped, ...ticked]))[0].value, 20);
+});
 test('An exercise without a progression rule shows its written variation, whatever was stored', () => {
   const hold = exerciseOf('2026-10-13', 'b2e0');
   assert.equal(currentVariation(advancedTo('Hollow Hold', 'one-leg'), hold), 'tucked');
@@ -787,7 +798,14 @@ test('Unticking removes a number that ticking recorded but keeps one you entered
     day: '2026-10-13',
     actualDate: '2026-10-13',
   });
-  assert.equal(resultEntries(heads(untick([entered])))[0].value, 25);
+  const unticked = heads(untick([entered]));
+  assert.equal(resultEntries(unticked)[0].value, 25);
+  // Ticking the set again keeps that number instead of recording the target.
+  const again = completionChanges(unticked, [{ key, exercise: hold }], '2026-10-13', '2026-10-13');
+  assert.deepEqual(
+    again.map((c) => c.entity),
+    [completionKey(key)],
+  );
 });
 test('Bulk completion only changes the requested incomplete sets', () => {
   const numeric = event('numeric', 'set:2026-10-19:b1e0:0', {

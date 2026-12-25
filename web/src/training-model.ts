@@ -236,6 +236,8 @@ export function prescriptionLine(section: Section) {
   return section.text;
 }
 export const setKey = (day: string, e: Exercise, i: number) => `set:${day}:${e.id}:${i}`;
+// One prescribed set: the entity its result is saved under, and its exercise.
+export type WorkoutSet = { key: string; exercise: Exercise };
 export const completionKey = (key: string) => key.replace(/^set:/, 'completion:');
 const hasResult = (map: Record<string, Event[]>, key: string): boolean => {
   const result = latest(map, key);
@@ -280,39 +282,35 @@ export function prescribedResult(
 }
 const conflicted = (map: Record<string, Event[]>, key: string) =>
   map[key]?.length > 1 || map[completionKey(key)]?.length > 1;
+const isOpen = (map: Record<string, Event[]>, key: string) =>
+  !isSetComplete(map, key) && !conflicted(map, key);
 export function completionChanges(
   map: Record<string, Event[]>,
-  sets: { key: string; exercise: Exercise }[],
+  sets: WorkoutSet[],
   day: string,
   actualDate: string,
 ) {
   return sets
-    .filter(({ key }) => !isSetComplete(map, key) && !conflicted(map, key))
+    .filter(({ key }) => isOpen(map, key))
     .flatMap(({ key, exercise }) => {
-      const existing = latest(map, key);
-      const result =
-        existing && !existing.skipped ? null : prescribedResult(map, exercise, day, actualDate);
+      const result = hasResult(map, key) ? null : prescribedResult(map, exercise, day, actualDate);
       return [
         { entity: completionKey(key), data: { completed: true, day, actualDate } },
         ...(result ? [{ entity: key, data: result }] : []),
       ];
     });
 }
-// Other cardio completes an open run without a distance (ADR-0007). A run with a distance has no
-// changes to make, so it can't lose one.
+// Other cardio completes an open run without a distance (ADR-0007). A run that already has a
+// distance stays a run.
 export function otherCardioChanges(
   map: Record<string, Event[]>,
-  sets: { key: string; exercise: Exercise }[],
+  sets: WorkoutSet[],
   day: string,
   actualDate: string,
 ) {
   return sets
     .filter(
-      ({ key, exercise }) =>
-        exercise.unit === 'run' &&
-        !isSetComplete(map, key) &&
-        !conflicted(map, key) &&
-        !hasResult(map, key),
+      ({ key, exercise }) => exercise.unit === 'run' && isOpen(map, key) && !hasResult(map, key),
     )
     .map(({ key }) => ({
       entity: completionKey(key),

@@ -91,6 +91,7 @@ import {
   untickChanges,
   validateEvents,
   workoutDuration,
+  type WorkoutSet,
   workoutSets,
   workoutStatus,
   finishedProgramAt,
@@ -838,7 +839,7 @@ export default function TrainingApp({ user }: { user: User }) {
     if (!done) afterSingleCompletion(e, i, section, false);
   };
   // Undefined, so the choice stays hidden, when none of the sets can be other cardio.
-  const otherCardioFor = (sets: { key: string; exercise: Exercise }[]) => {
+  const otherCardioHandler = (sets: WorkoutSet[]) => {
     const changes = otherCardioChanges(map, sets, selected, loggingDate);
     if (!changes.length) return undefined;
     return () => {
@@ -848,7 +849,7 @@ export default function TrainingApp({ user }: { user: User }) {
       stopAlarm();
     };
   };
-  const checkAll = (sets: { key: string; exercise: Exercise }[], label: string) => {
+  const checkAll = (sets: WorkoutSet[], label: string) => {
     if (!validTrainingDate()) return;
     const changes = completionChanges(map, sets, selected, loggingDate);
     if (!changes.length) {
@@ -1446,6 +1447,8 @@ export default function TrainingApp({ user }: { user: User }) {
                       </div>
                       {day.sections.map((section, si) => {
                         const sets = setsOf(section);
+                        const setsFor = (e: Exercise) =>
+                          sets.filter((set) => set.exercise.id === e.id);
                         const sectionDone = sets.every(({ key }) => isSetComplete(map, key));
                         return (
                           <article className="exercise-card" key={selected + section.id}>
@@ -1537,15 +1540,8 @@ export default function TrainingApp({ user }: { user: User }) {
                                 notify={notify}
                                 results={results}
                                 onToggle={(i) => toggleSet(prescribed(section, e), i, section)}
-                                onOtherCardio={otherCardioFor(
-                                  sets.filter((set) => set.exercise.id === e.id),
-                                )}
-                                onCheckAll={() =>
-                                  checkAll(
-                                    sets.filter((set) => set.exercise.id === e.id),
-                                    e.name,
-                                  )
-                                }
+                                onOtherCardio={otherCardioHandler(setsFor(e))}
+                                onCheckAll={() => checkAll(setsFor(e), e.name)}
                               />
                             ))}
                           </article>
@@ -2674,13 +2670,14 @@ function ExerciseLogger({
           const conflict =
             map[setKey(day.date, e, i)]?.length > 1 ||
             map[completionKey(setKey(day.date, e, i))]?.length > 1;
+          const otherCardio = isOtherCardio(map, setKey(day.date, e, i));
           return (
             <div className={`quick-set-row ${completed[i] ? 'is-complete' : ''}`} key={i}>
               <button
                 className="quick-set-check"
                 role="checkbox"
                 aria-checked={completed[i]}
-                aria-label={`${e.name} set ${i + 1} completed`}
+                aria-label={`${e.name} set ${i + 1} ${otherCardio ? 'done as other cardio' : 'completed'}`}
                 onClick={() =>
                   !completed[i] &&
                   e.unit !== 'check' &&
@@ -2693,7 +2690,7 @@ function ExerciseLogger({
                 <span className="checkbox">{completed[i] && <Check size={16} />}</span>
                 <strong>Set {i + 1}</strong>
                 <span className="set-target">
-                  {isOtherCardio(map, setKey(day.date, e, i))
+                  {otherCardio
                     ? 'Other cardio'
                     : e.unit === 'run'
                       ? `${e.target || 'Planned'} mi`
@@ -2744,8 +2741,8 @@ function ExerciseLogger({
         />
       )}
       {onOtherCardio && (
-        <button className="optional-log-toggle" onClick={onOtherCardio}>
-          <HeartPulse size={15} /> I did other cardio instead
+        <button className="text-link other-cardio-choice" onClick={onOtherCardio}>
+          <HeartPulse size={15} />I did other cardio instead
         </button>
       )}
       <button
