@@ -390,7 +390,7 @@ export default function TrainingApp({ user }: { user: User }) {
         );
     } catch (error) {
       if (active.current) {
-        setSyncStatus(navigator.onLine ? 'Saved here · sync pending' : 'Offline · saved here');
+        setSyncStatus(navigator.onLine ? 'Not syncing · saved here' : 'Offline · saved here');
         if (error instanceof Error && error.message === 'Sign in again to sync.')
           notify(error.message);
       }
@@ -1184,7 +1184,7 @@ export default function TrainingApp({ user }: { user: User }) {
             >
               {syncStatus === 'Syncing' ? (
                 <LoaderCircle size={14} className="spin" />
-              ) : syncStatus.includes('Offline') ? (
+              ) : /Offline|Not syncing/.test(syncStatus) ? (
                 <CloudOff size={14} />
               ) : (
                 <Cloud size={14} />

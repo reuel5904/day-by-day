@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Cloud, ShieldCheck } from 'lucide-react';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+
+// Said in place of the client's own words for it, such as "Failed to fetch".
+const UNREACHABLE =
+  'Supabase can’t be reached right now. If this lasts, its project may be paused.';
+// The client files a 500 with these too, but then Supabase did answer, with its own reason.
+const isUnreachable = (error: unknown) => isAuthRetryableFetchError(error) && error.status !== 500;
 
 export default function CloudAccount({
   user,
@@ -36,9 +43,11 @@ export default function CloudAccount({
     } catch (error) {
       setFailed(true);
       setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not send your sign-in link. Please try again.',
+        isUnreachable(error)
+          ? UNREACHABLE
+          : error instanceof Error
+            ? error.message
+            : 'Could not send your sign-in link. Please try again.',
       );
     } finally {
       setBusy(false);
@@ -51,9 +60,9 @@ export default function CloudAccount({
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
-    } catch {
+    } catch (error) {
       setFailed(true);
-      setMessage('Could not sign out. Please try again.');
+      setMessage(`Could not sign out. ${isUnreachable(error) ? UNREACHABLE : 'Please try again.'}`);
     } finally {
       setBusy(false);
     }
