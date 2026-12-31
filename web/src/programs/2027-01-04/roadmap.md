@@ -1,6 +1,6 @@
 # Square One
 
-Every workout from Mon Jan 4 through Sun Mar 28. Every set has one fixed number. If you can't finish a set, log what you got and carry on. Supersets: do one set of the first exercise, go straight into the second, then rest. Start every Negative Pull-Up with the smallest hop that gets your chin over the bar. One missed workout moves to Saturday; skip any others. Repeat a week only if you did fewer than 3 of its 5 workouts, or were still short on 3 or more of the 6 strength exercises on Friday.
+Every workout from Mon Jan 4 through Sun Mar 28. Every set has one fixed number. If you can't finish a set, log what you got and carry on. Supersets: do one set of the first exercise, go straight into the second, then rest. Start every Negative Pull-Up with the smallest hop that gets your chin over the bar. In bad weather, about 30 minutes of other cardio replaces the run. The core work stays. One missed workout moves to Saturday; skip any others. Repeat a week only if you did fewer than 3 of its 5 workouts, or were still short on 3 or more of the 6 strength exercises on Friday.
 
 ## S1 · Jan 4-10 · Build
 

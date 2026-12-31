@@ -431,6 +431,11 @@ for (const [id, title] of [
       ),
       [...new Set(programDays.map((d) => `${d.code} ${d.phase}: ${d.note}`))],
     );
+    // The program's own note, after the sentence that gives its dates.
+    assert.equal(
+      lines[2].replace(/^Every (?:session|workout) from .+? through .+?\. /, ''),
+      programsIn({}).find((p) => p.id === id).note,
+    );
   });
 test('Every exercise is on the shared exercise list', () => {
   for (const d of days)
