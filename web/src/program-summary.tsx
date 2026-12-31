@@ -85,7 +85,7 @@ export default function ProgramSummary({
           <section className="pb-card">
             <div className="section-heading">
               <div>
-                <span className="eyebrow">TEST WEEK</span>
+                <span className="eyebrow">TESTS</span>
                 <h2>Final numbers</h2>
               </div>
               <Flag size={20} />
