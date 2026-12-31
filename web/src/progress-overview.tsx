@@ -1,4 +1,13 @@
-import { CalendarDays, Check, Dumbbell, Flame, Footprints, Leaf, ListChecks } from 'lucide-react';
+import {
+  CalendarDays,
+  Check,
+  Dumbbell,
+  Flame,
+  Footprints,
+  HeartPulse,
+  Leaf,
+  ListChecks,
+} from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import { addDays, dateLabel, type Event } from './training-model';
 import { calendarDay, progressSummary } from './progress-model';
@@ -142,6 +151,20 @@ export default function ProgressOverview({
               <small className="this-program">{summary.thisProgram.runs} this program</small>
             </strong>
           </div>
+          {summary.otherCardio > 0 && (
+            <div className="training-mix-row">
+              <span>
+                <HeartPulse size={18} />
+                Other cardio workouts
+              </span>
+              <strong>
+                {summary.otherCardio}
+                <small className="this-program">
+                  {summary.thisProgram.otherCardio} this program
+                </small>
+              </strong>
+            </div>
+          )}
           <div className="training-mix-row">
             <span>
               <Footprints size={18} />

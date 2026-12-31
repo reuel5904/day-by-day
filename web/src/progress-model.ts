@@ -4,6 +4,7 @@ import {
   completionKey,
   effectiveDate,
   isFinished,
+  isOtherCardio,
   isRunDay,
   isSetComplete,
   latest,
@@ -71,6 +72,10 @@ export function progressSummary(map: History, today: string) {
   const countsFor = (days: Day[]) => {
     const dates = new Set(days.map((day) => day.date));
     const finished = days.filter(isDone);
+    const runDays = finished.filter(isRunDay);
+    const otherCardio = runDays.filter((day) =>
+      workoutSets(day, map).some(({ key }) => isOtherCardio(map, key)),
+    ).length;
     const activeDates = new Set<string>();
     let sets = 0;
     for (const day of days) {
@@ -92,7 +97,8 @@ export function progressSummary(map: History, today: string) {
       sets,
       activeDays: activeDates.size,
       strength: finished.filter((day) => !isRunDay(day)).length,
-      runs: finished.filter(isRunDay).length,
+      runs: runDays.length - otherCardio,
+      otherCardio,
       distance: measured
         .filter((result) => result.unit === 'run')
         .reduce((sum, result) => sum + result.value, 0),

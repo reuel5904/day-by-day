@@ -70,8 +70,12 @@ _Avoid_: Performance, daily workout streak
 ### Completion
 
 **Set completion**:
-A confirmation that a prescribed set was performed. A set with a range or a max test can be completed without a number.
+A confirmation that a prescribed set was performed, or that other cardio took a run's place. A set with a range or a max test can be completed without a number.
 _Avoid_: Set result, prescribed target
+
+**Other cardio**:
+Cardio done in place of a run, such as dancing when the weather rules out running outside. It completes the run without a run result, so no distance is recorded.
+_Avoid_: Skipped run, cross-training
 
 **Completed workout**:
 A workout with every exercise set ticked. Warm-up, cool-down and mobility items are optional.
