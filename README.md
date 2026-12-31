@@ -17,7 +17,7 @@ The interface is a static app on GitHub Pages. It saves history immediately in y
 
 Changes sync shortly after editing, on focus/reconnection, and every 45 seconds while the app is open. **Sync now** refreshes immediately. Offline edits remain queued until an upload succeeds. Concurrent edits remain available for explicit resolution, and retrying an upload never rewrites an existing event. A history download reads all pages rather than stopping at the Data API's 1,000-row default.
 
-A signed-in browser opens at once with the history saved on it, even when its sign-in has expired and Supabase can't be reached. New edits wait there and upload within a minute or two of Supabase answering again. The app switches to the signed-out history only when you sign out or Supabase refuses the sign-in, and then says how to get back.
+A signed-in browser opens at once with the history saved on it, even when its sign-in has expired and Supabase can't be reached. New edits wait there, with the cloud in the header crossed out, and upload within a minute or two of Supabase answering again. The app switches to the signed-out history only when you sign out or Supabase refuses the sign-in, and then says how to get back.
 
 Signed-out history and each account's cached history use separate browser storage. Signing out on one browser leaves other devices signed in; any queued changes remain available when that account signs back in. Timer state and sound preferences stay local to each browser. Export JSON through Settings & backup to keep an independent backup.
 

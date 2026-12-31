@@ -5,8 +5,8 @@ import { supabase } from './supabase';
 import { storedUser } from './sync-store';
 
 // Whose history to show: the session's user or, without a session, the one whose sign-in this
-// browser still keeps because Supabase couldn't be reached to renew it. Supabase checks the
-// sign-in again on every upload and download.
+// browser still keeps, because Supabase hasn't answered yet or couldn't be reached to renew it.
+// Supabase checks the sign-in again on every upload and download.
 function userFor(session: Session | null) {
   try {
     const user = session?.user ?? storedUser(localStorage);
@@ -20,14 +20,15 @@ export default function AuthApp() {
   const [user, setUser] = useState(() => userFor(null));
   // With no sign-in kept here, one may still be arriving by emailed link.
   const [ready, setReady] = useState(user !== null);
-  const [signedOut, setSignedOut] = useState(false);
+  const [showSignedOut, setShowSignedOut] = useState(false);
   useEffect(() => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(userFor(session));
-      if (event === 'SIGNED_OUT') setSignedOut(true);
-      else if (session) setSignedOut(false);
+      const signedOut = event === 'SIGNED_OUT';
+      // News of another tab's sign-out can arrive before this tab sees the stored sign-in go.
+      setUser(signedOut ? null : userFor(session));
+      if (signedOut || session) setShowSignedOut(signedOut);
       setReady(true);
     });
     return () => subscription.unsubscribe();
@@ -42,10 +43,10 @@ export default function AuthApp() {
   return (
     <>
       <TrainingApp key={user?.id || 'local'} user={user} />
-      {signedOut && (
+      {showSignedOut && (
         <div className="toast" role="alert">
           You’re signed out. Sign in again in Settings & backup to see your synced history.
-          <button onClick={() => setSignedOut(false)} aria-label="Dismiss sign-in message">
+          <button onClick={() => setShowSignedOut(false)} aria-label="Dismiss sign-in message">
             ×
           </button>
         </div>

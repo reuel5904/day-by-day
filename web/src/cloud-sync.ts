@@ -6,10 +6,7 @@ import type { Store } from './sync-store';
 // know those codes and would drop the sign-in, so they count as not reaching Supabase at all.
 export async function fetchSupabase(...request: Parameters<typeof fetch>) {
   const response = await fetch(...request);
-  if (response.status >= 540)
-    throw new TypeError(
-      'Supabase can’t be reached right now. If this lasts, its project may be paused.',
-    );
+  if (response.status >= 540) throw new TypeError(`Supabase answered ${response.status}`);
   return response;
 }
 
