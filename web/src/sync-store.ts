@@ -4,6 +4,15 @@ export type Store = { events: Event[]; pending: string[] };
 export const storageKey = (userId?: string) => `day-by-day-v2:${userId || 'local'}`;
 export const emptyStore = (): Store => ({ events: [], pending: [] });
 
+// Where the Supabase client keeps this browser's sign-in.
+export const SIGN_IN_KEY = 'day-by-day-auth';
+// The user whose sign-in this browser keeps, even one that has expired and can't be renewed for
+// now. The client removes it on signing out, and once Supabase refuses it.
+export const storedUser = (
+  storage: Pick<Storage, 'getItem'>,
+): { id: string; email?: string } | null =>
+  JSON.parse(storage.getItem(SIGN_IN_KEY) ?? 'null')?.user ?? null;
+
 export function readStore(storage: Pick<Storage, 'getItem'>, key: string): Store {
   const raw = storage.getItem(key);
   if (!raw) return emptyStore();

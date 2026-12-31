@@ -2,42 +2,35 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import TrainingApp from './training-app';
 import { supabase } from './supabase';
+import { storedUser } from './sync-store';
+
+// Whose history to show: the session's user or, without a session, the one whose sign-in this
+// browser still keeps because Supabase couldn't be reached to renew it. Supabase checks the
+// sign-in again on every upload and download.
+function userFor(session: Session | null) {
+  try {
+    const user = session?.user ?? storedUser(localStorage);
+    return user && { id: user.id, name: 'Your training', email: user.email || '' };
+  } catch {
+    return null; // Browser storage is blocked, or what it holds can't be read.
+  }
+}
 
 export default function AuthApp() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+  const [user, setUser] = useState(() => userFor(null));
+  // With no sign-in kept here, one may still be arriving by emailed link.
+  const [ready, setReady] = useState(user !== null);
+  const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
-    let active = true;
-    let observed = false;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (active) {
-        observed = true;
-        setSession(next);
-        setReady(true);
-      }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(userFor(session));
+      if (event === 'SIGNED_OUT') setSignedOut(true);
+      else if (session) setSignedOut(false);
+      setReady(true);
     });
-    void supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (!observed) setSession(data.session);
-        if (error)
-          setError('Sign-in could not be restored. Your saved history is still on this browser.');
-        setReady(true);
-      })
-      .catch(() => {
-        if (active) {
-          setError('Could not restore sign-in. Please try again in Settings.');
-          setReady(true);
-        }
-      });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, []);
   if (!ready)
     return (
@@ -45,17 +38,14 @@ export default function AuthApp() {
         Opening your training…
       </div>
     );
-  const user = session
-    ? { id: session.user.id, name: 'Your training', email: session.user.email || '' }
-    : null;
   // A new component instance also discards in-flight work from the previous account.
   return (
     <>
       <TrainingApp key={user?.id || 'local'} user={user} />
-      {error && (
+      {signedOut && (
         <div className="toast" role="alert">
-          {error}
-          <button onClick={() => setError('')} aria-label="Dismiss sign-in message">
+          You’re signed out. Sign in again in Settings & backup to see your synced history.
+          <button onClick={() => setSignedOut(false)} aria-label="Dismiss sign-in message">
             ×
           </button>
         </div>

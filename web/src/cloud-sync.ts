@@ -2,6 +2,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Event, validateEvents } from './training-model';
 import type { Store } from './sync-store';
 
+// Supabase answers 540 for a paused project and 544 when it runs out of time. Its client doesn't
+// know those codes and would drop the sign-in, so they count as not reaching Supabase at all.
+export async function fetchSupabase(...request: Parameters<typeof fetch>) {
+  const response = await fetch(...request);
+  if (response.status >= 540)
+    throw new TypeError(
+      'Supabase can’t be reached right now. If this lasts, its project may be paused.',
+    );
+  return response;
+}
+
 export async function uploadEvents(client: SupabaseClient, userId: string, events: Event[]) {
   if (!events.length) return;
   if (!validateEvents(events))

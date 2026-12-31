@@ -9,9 +9,10 @@ await build({
   format: 'esm',
   outdir: '.work/sync-tests',
 });
-const { storageKey, readStore, combineStores, addHistory } =
+const { storageKey, readStore, combineStores, addHistory, SIGN_IN_KEY, storedUser } =
   await import('../.work/sync-tests/sync-store.js');
-const { syncHistory, downloadEvents } = await import('../.work/sync-tests/cloud-sync.js');
+const { syncHistory, downloadEvents, fetchSupabase } =
+  await import('../.work/sync-tests/cloud-sync.js');
 const event = (id, text = id) => ({
   id,
   entity: 'notes:2026-10-19',
@@ -39,6 +40,39 @@ function clientWith(fetch, userId = 'owner') {
   return client;
 }
 const storage = (initial) => ({ getItem: (key) => initial[key] ?? null });
+// A browser signed in as the owner, whose sign-in the real client keeps in `data`.
+async function signedInBrowser() {
+  const data = {};
+  const open = () =>
+    createClient('https://example.supabase.co', 'sb_publishable_test', {
+      auth: {
+        storageKey: SIGN_IN_KEY,
+        storage: {
+          ...storage(data),
+          setItem: (key, value) => void (data[key] = value),
+          removeItem: (key) => void delete data[key],
+        },
+      },
+      global: { fetch: fetchSupabase },
+    });
+  const token = [{ alg: 'HS256' }, { exp: Date.now() / 1000 + 3600 }, {}]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
+    .join('.');
+  globalThis.fetch = async () => response({ id: 'owner', email: 'owner@example.com' });
+  const client = open();
+  await client.auth.setSession({ access_token: token, refresh_token: 'refresh' });
+  // Open the app again once the sign-in has expired, and return the session it's told about.
+  const reopenExpired = (answer) => {
+    data[SIGN_IN_KEY] = JSON.stringify({ ...JSON.parse(data[SIGN_IN_KEY]), expires_at: 1 });
+    globalThis.fetch = answer;
+    return new Promise((resolve) =>
+      open().auth.onAuthStateChange(
+        (event, session) => event === 'INITIAL_SESSION' && resolve(session),
+      ),
+    );
+  };
+  return { data, client, reopenExpired };
+}
 
 await test('Guest and account caches stay separate, and invalid pending IDs cannot stall sync', () => {
   const local = { events: [event('local')], pending: ['local', 'missing', {}, 'local'] };
@@ -176,5 +210,44 @@ await test('Malformed remote history never replaces a valid local cache', async 
     /validate cloud history/,
   );
   assert.equal(store.events[0].id, 'local');
+});
+// The real client prints each failure the tests below expect.
+console.error = console.warn = () => {};
+await test('An expired sign-in keeps its account while Supabase cannot be reached', async () => {
+  const outages = {
+    'no connection': () => {
+      throw new TypeError('fetch failed');
+    },
+    'server error': () => response({ message: 'unavailable' }, 503),
+    'paused project': () => response({ message: 'project paused' }, 540),
+  };
+  for (const [name, answer] of Object.entries(outages)) {
+    const { data, reopenExpired } = await signedInBrowser();
+    // Each try moves the clock past the half minute the client keeps trying for.
+    const now = Date.now;
+    let skipped = 0;
+    Date.now = () => now() + skipped;
+    const session = await reopenExpired(async () => {
+      skipped += 30000;
+      return answer();
+    });
+    Date.now = now;
+    assert.equal(session, null, name);
+    assert.equal(storedUser(storage(data))?.id, 'owner', name);
+    assert.equal(storedUser(storage(data))?.email, 'owner@example.com', name);
+  }
+});
+await test('A sign-in Supabase refuses, or signing out, leaves no account', async () => {
+  const refused = await signedInBrowser();
+  const session = await refused.reopenExpired(async () =>
+    response({ code: 'refresh_token_not_found', message: 'Invalid Refresh Token' }, 400),
+  );
+  assert.equal(session, null);
+  assert.equal(storedUser(storage(refused.data)), null);
+
+  const signedOut = await signedInBrowser();
+  assert.equal(storedUser(storage(signedOut.data)).id, 'owner');
+  await signedOut.client.auth.signOut({ scope: 'local' });
+  assert.equal(storedUser(storage(signedOut.data)), null);
 });
 console.log(`\n${count} sync integrity checks passed.`);
